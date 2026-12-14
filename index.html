@@ -98,7 +98,8 @@ function saveUI(){try{localStorage.setItem(UK,JSON.stringify({view,filt,open:[..
 const IS_APP=location.protocol==='file:';
 const fdate=d=>{if(!d)return'';const[y,m,dd]=d.split('-');return dd+'/'+m;};
 const hasPend=o=>o.items.some(i=>i.status==='pendiente');
-const isArch=o=>o.items.length>0&&!oPend(o)&&o.items.every(i=>i.status==='cobrado'||i.ex)&&daysSince(o.date)>90;
+const oLast=o=>o.items.reduce((m,i)=>i.d&&i.d>m?i.d:m,o.date||'');
+const isArch=o=>o.items.length>0&&!oPend(o)&&o.items.every(i=>i.status==='cobrado'||i.ex)&&daysSince(oLast(o))>90;
 const FILT={todos:['Todos',o=>!isArch(o)],debe:['Deben',o=>oPend(o)>0],hacer:['Por hacer',hasPend],cobrado:['Cobrados',o=>!isArch(o)&&o.items.some(i=>i.status==='cobrado'&&!i.ex)],archivo:['Archivo',isArch]};
 const ST={pendiente:'Por hacer',hecho:'Hecho',entregado:'Entregado',cobrado:'Cobrado'},NEXT={pendiente:'hecho',hecho:'entregado',entregado:'cobrado',cobrado:'pendiente'};
 const $=s=>document.querySelector(s);
@@ -125,7 +126,7 @@ if(undo){const b=document.createElement('button');b.textContent='Deshacer';b.onc
 document.body.appendChild(t);setTimeout(()=>t.remove(),undo?5000:1800);}
 const snap=()=>JSON.stringify(S);
 function stats(){let tot=0,cob=0,ph=0,hrs=0,cost=0,on=0;S.orders.forEach(o=>{tot+=ot(o);cob+=ot(o)-oPend(o);on+=oNet(o);o.items.forEach(i=>{if(i.status==='pendiente'){ph+=+i.qty||0;hrs+=(+i.hours||0)*(+i.qty||0);}cost+=ic0(i);});});const gas=gTot();return{tot,cob,pend:tot-cob,ph,hrs,cost,ordNet:on,gas,net:on-gas};}
-function itemRow(o,i){const sub=[];if(i.qty>1)sub.push(i.qty+' × '+eur(i.price));if(+i.hours)sub.push(i.hours+' h');if(+i.cost)sub.push('coste '+eur(i.cost*i.qty));if(i.notes)sub.push(h(i.notes));
+function itemRow(o,i){const sub=[];if(i.d&&i.d!==o.date)sub.push(fdate(i.d));if(i.qty>1)sub.push(i.qty+' × '+eur(i.price));if(+i.hours)sub.push(i.hours+' h');if(+i.cost)sub.push('coste '+eur(i.cost*i.qty));if(i.notes)sub.push(h(i.notes));
 sub.push(`<span style="color:var(--acc)">${i.q?'ver desglose':'calcular coste'}</span>`);
 return `<div class="it"><div class="itn" data-a="idet" data-o="${o.id}" data-i="${i.id}" style="cursor:pointer">${h(i.name)}<small>${sub.join(' · ')}</small></div>${i.ex?'<span class="itp" style="color:var(--mut);font-size:12px;font-weight:600">uso propio</span>':`<span class="itp">${eur(lt(i))}</span>`}<button class="pill s-${i.status}" data-a="cyc" data-o="${o.id}" data-i="${i.id}">${ST[i.status]}</button><button class="ed" data-a="edi" data-o="${o.id}" data-i="${i.id}" aria-label="Editar">✎</button></div>`;}
 // ---- Avisos: cobros atrasados y artículos sin coste ----
@@ -155,7 +156,7 @@ function cliUpsert(name,phone,ig){if(!Array.isArray(S.clients))S.clients=[];cons
 function cliCard(name){const k=nkey(name),os=S.orders.filter(o=>nkey(o.client)===k).sort((a,b)=>(b.date||'').localeCompare(a.date||'')),c=cliGet(name)||{name,phone:'',ig:'',notes:''};
 const tot=os.reduce((a,o)=>a+ot(o),0),deb=os.reduce((a,o)=>a+oPend(o),0),ph=phoneWa(c.phone),ig=igUser(c.ig);
 const html=`<p class="legend" style="margin:-6px 0 12px">${c.phone?'📞 '+h(c.phone):'Sin teléfono'} · ${ig?'@'+h(ig):'Sin Instagram'}${c.notes?'<br>'+h(c.notes):''}</p>
-<div class="opts"><div class="opt"><div class="on">Pedidos</div><div class="op">${os.length}</div><small>${os[0]&&os[0].date?'último '+fdate(os[0].date):''}</small></div><div class="opt"><div class="on">Comprado</div><div class="op">${eur(tot)}</div><small>en total</small></div><div class="opt ${deb?'rec':''}"><div class="on">Debe</div><div class="op" style="color:${deb?'var(--warn)':'var(--ok)'}">${eur(deb)}</div><small>${deb?'pendiente':'al día'}</small></div></div>
+<div class="opts"><div class="opt"><div class="on">Pedidos</div><div class="op">${os.length}</div><small>${os.length?'último '+fdate(os.map(oLast).sort().pop()):''}</small></div><div class="opt"><div class="on">Comprado</div><div class="op">${eur(tot)}</div><small>en total</small></div><div class="opt ${deb?'rec':''}"><div class="on">Debe</div><div class="op" style="color:${deb?'var(--warn)':'var(--ok)'}">${eur(deb)}</div><small>${deb?'pendiente':'al día'}</small></div></div>
 <div class="card"><h3>Pedidos</h3><table>${os.map(o=>`<tr data-a="cliord" data-o="${o.id}" style="cursor:pointer"><td>${o.date?fdate(o.date):'—'}<br><small style="color:var(--mut)">${o.items.length} artículo${o.items.length!==1?'s':''}</small></td><td class="r">${eur(ot(o))}${oPend(o)?`<br><small style="color:var(--warn)">debe ${eur(oPend(o))}</small>`:''}</td></tr>`).join('')||'<tr><td class="empty">Sin pedidos</td></tr>'}</table></div>
 <div class="oa">${ph?`<a class="btn wa" href="https://wa.me/${ph}">WhatsApp</a>`:''}${ig?`<a class="btn" href="https://ig.me/m/${encodeURIComponent(ig)}" style="text-decoration:none;color:#c13584;border-color:#c13584">Instagram</a>`:''}<button class="btn pri" data-a="cliedit" data-v="${h(name)}">Editar ficha</button></div>`;
 infoSheet(c.name||name,html,'cli');}
@@ -203,6 +204,18 @@ d=>{const v={concept:d.concept.trim(),amt:r2(num(d.amt)),date:d.date||dayStr(),c
 n?null:()=>{const u=snap();S.gastos=S.gastos.filter(x=>x!==g);save();toast('Gasto borrado',u);});}
 function payForm(o){sheet('Pago a cuenta · '+o.client,`<p class="legend" style="margin:-4px 0 12px">Una señal o un pago parcial. Se descuenta de lo que debe (${eur(oPend(o))}). Cuando cobres el resto, marca los artículos como cobrados.</p>`+`<div class="row">${fld('amt','Importe (€)','','text','required inputmode="decimal"')}${fld('date','Fecha',dayStr(),'date')}</div>`+fld('note','Nota (opcional)','Señal','text'),
 d=>{const a=r2(num(d.amt));if(!a){toast('Pon el importe');return false;}if(!Array.isArray(o.pays))o.pays=[];o.pays.push({id:uid(),amt:a,date:d.date||dayStr(),note:d.note.trim()});save();toast('Pago de '+eur(a)+' apuntado');});}
+// ---- Exportar CSV (Excel) ----
+const cnum=v=>(Math.round(num(v)*100)/100).toString().replace('.',',');
+const ccell=v=>{const t=String(v??'');return /[;"\n\r]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t;};
+const csv=rows=>'\uFEFF'+rows.map(r=>r.map(ccell).join(';')).join('\r\n');
+function csvPedidos(){const R=[['Tipo','Fecha pedido','Fecha','Cliente','Teléfono','Instagram','Artículo','Cantidad','Precio ud','Total','Coste ud','Coste total','Beneficio','Horas ud','Estado','Uso propio','Entrega','Notas']];
+S.orders.slice().sort((a,b)=>(a.date||'').localeCompare(b.date||'')).forEach(o=>{const c=cliGet(o.client)||{};o.items.forEach(i=>{const t=lt(i),k=ic0(i);R.push(['Artículo',o.date||'',i.d||o.date||'',o.client,c.phone||'',c.ig?'@'+c.ig:'',i.name,i.qty,cnum(i.price),cnum(t),cnum(i.cost),cnum(k),cnum(t-k),cnum(i.hours),ST[i.status]||i.status,i.ex?'Sí':'',o.due||'',i.notes||'']);});
+(o.pays||[]).forEach(y=>R.push(['Pago a cuenta',o.date||'',y.date||'',o.client,c.phone||'',c.ig?'@'+c.ig:'',y.note||'Pago a cuenta','',"",cnum(y.amt),'','','','','','','','']));});return csv(R);}
+function csvGastos(){return csv([['Fecha','Concepto','Tipo','Importe']].concat((S.gastos||[]).slice().sort((a,b)=>(a.date||'').localeCompare(b.date||'')).map(g=>[g.date,g.concept,g.cat,cnum(g.amt)])));}
+function csvPres(){return csv([['Fecha','Producto','Cliente','Unidades','Opción 1','Opción 2','Opción 3','Estado','Opción elegida','Precio aceptado']].concat((S.quotes||[]).map(x=>[x.date,x.name,x.client||'',x.qty,...[0,1,2].map(k=>cnum((x.totals||[])[k])),QST[x.st]||x.st,x.opt||'',x.price?cnum(x.price):''])));}
+function exportCsv(name,text){const fn='V3D-'+name+'-'+today()+'.csv';
+if(NAT&&NAT.saveFile){let r='';try{r=NAT.saveFile(fn,text);}catch(e){r=String(e);}if(r==='ok'){toast('Guardado en Descargas: '+fn);return;}if(r==='old'){copy(text);toast('Este Android no deja guardar archivos: copiado al portapapeles');return;}toast('No se pudo guardar ('+r+')');return;}
+try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'}));a.download=fn;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);toast('Descargado: '+fn);}catch(e){copy(text);}}
 function vPedidos(){const qq=q.trim().toLowerCase();const list=S.orders.filter(o=>FILT[filt][1](o)&&(!qq||o.client.toLowerCase().includes(qq)||o.items.some(i=>i.name.toLowerCase().includes(qq)))).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
 let out=vAvisos()+`<input class="search" placeholder="Buscar cliente o producto…" value="${h(q)}" data-a="q"><div class="chips">${Object.entries(FILT).filter(([k,[l,f]])=>k!=='archivo'||filt==='archivo'||S.orders.some(f)).map(([k,[l,f]])=>`<button class="${filt===k?'on':''}" data-a="filt" data-v="${k}">${l}<b>${S.orders.filter(f).length}</b></button>`).join('')}</div><p class="legend">Toca el estado para cambiarlo: Por hacer → Hecho → Entregado → Cobrado</p>`;
 if(!list.length)return out+'<div class="empty">No hay pedidos</div>';
@@ -227,13 +240,16 @@ ${x.its.map(i=>`<div class="it"><div class="itn">${i.qty>1?i.qty+' × ':''}${h(i
 function vResumen(){const s=stats();const prod={};S.orders.forEach(o=>o.items.forEach(i=>{if(i.ex)return;const k=i.name.toLowerCase().replace(/\s*\(.*\)/,'').trim();prod[k]=prod[k]||{n:i.name,q:0,v:0};prod[k].q+=+i.qty||0;prod[k].v+=lt(i);}));
 const P=Object.values(prod).sort((a,b)=>b.v-a.v),mx=P[0]?P[0].v:1;
 const C=Object.values(S.orders.reduce((m,o)=>{const k=nkey(o.client),x=m[k]||(m[k]={c:o.client,t:0,p:0,n:0});x.t+=ot(o);x.p+=oPend(o);x.n++;return m;},{})).sort((a,b)=>b.t-a.t);
-const MN=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];const M={};S.orders.forEach(o=>{const k=(o.date||'').slice(0,7)||'sin fecha';M[k]=M[k]||{t:0,c:0,n:0,b:0};M[k].t+=ot(o);M[k].c+=ot(o)-oPend(o);M[k].b+=oNet(o);M[k].n++;});(S.gastos||[]).forEach(g=>{const k=(g.date||'').slice(0,7)||'sin fecha';M[k]=M[k]||{t:0,c:0,n:0,b:0};M[k].b-=num(g.amt);});const MK=Object.keys(M).sort().reverse();
+const MN=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];const M={},mk=d=>(d||'').slice(0,7)||'sin fecha',MM=k=>M[k]||(M[k]={t:0,c:0,n:0,b:0});
+S.orders.forEach(o=>{MM(mk(o.date)).n++;let oc=0;o.items.forEach(i=>{const k=mk(i.d||o.date),v=lt(i);MM(k).t+=v;if(i.status==='cobrado'){MM(k).c+=v;MM(k).b+=v-ic0(i);}else oc+=ic0(i);});
+const op=oOpen(o),ratio=op>0?1-oc/op:0;let left=Math.min(op,oPays(o));(o.pays||[]).slice().sort((a,b)=>(a.date||'').localeCompare(b.date||'')).forEach(y=>{if(left<=0)return;const a=Math.min(left,num(y.amt));left-=a;const k=mk(y.date||o.date);MM(k).c+=a;MM(k).b+=a*ratio;});});
+(S.gastos||[]).forEach(g=>{MM(mk(g.date)).b-=num(g.amt);});const MK=Object.keys(M).sort().reverse();
 const ml=k=>k.length===7?MN[+k.slice(5)-1]+' '+k.slice(0,4):k;
 return `<div class="card"><h3>Clientes</h3><table><tr><th>Cliente</th><th class="r">Total</th><th class="r">Debe</th></tr>${C.map(c=>`<tr data-a="cli" data-v="${h(c.c)}" style="cursor:pointer"><td>${h(c.c)}${c.n>1?' <small style="color:var(--mut)">· '+c.n+' pedidos</small>':''}${(()=>{const k=cliGet(c.c);return k&&(k.phone||k.ig)?' <small>'+(k.phone?'📞':'')+(k.ig?' 📷':'')+'</small>':''})()}</td><td class="r">${eur(c.t)}</td><td class="r" style="color:${c.p?'var(--warn)':'var(--mut)'}">${c.p?eur(c.p):'—'}</td></tr>`).join('')}</table></div>
 <div class="card"><h3>Ventas por mes</h3><table class="tt"><tr><th>Mes</th><th class="r">Ped.</th><th class="r">Vendido</th><th class="r">Cobrado</th><th class="r">Beneficio</th></tr>${MK.map(k=>`<tr><td>${ml(k)}</td><td class="r">${M[k].n}</td><td class="r">${eur(M[k].t)}</td><td class="r">${eur(M[k].c)}</td><td class="r" style="color:var(--blue)">${eur(M[k].b)}</td></tr>`).join('')}</table></div>
 <div class="card"><h3>Productos que más facturan</h3><table>${P.slice(0,10).map(p=>`<tr><td>${h(p.n)}<div class="bar"><i style="width:${p.v/mx*100}%"></i></div></td><td class="r">${p.q} ud</td><td class="r">${eur(p.v)}</td></tr>`).join('')}</table></div>
 <div class="card"><h3>Números</h3><table><tr><td>Pedidos</td><td class="r">${S.orders.length}</td></tr><tr><td>Ticket medio</td><td class="r">${eur(S.orders.length?s.tot/S.orders.length:0)}</td></tr><tr><td>Coste apuntado</td><td class="r">${eur(s.cost)}</td></tr><tr><td>Beneficio de los pedidos<br><small style="color:var(--mut)">cobrado − coste de lo cobrado</small></td><td class="r">${eur(s.ordNet)}</td></tr><tr><td>Gastos generales</td><td class="r" style="color:#c0392b">${s.gas?'−'+eur(s.gas):'—'}</td></tr><tr><td><b>Beneficio neto real</b></td><td class="r" style="color:var(--blue)"><b>${eur(s.net)}</b></td></tr><tr><td>Beneficio estimado total<br><small style="color:var(--mut)">vendido − coste apuntado</small></td><td class="r">${eur(s.tot-s.cost)}</td></tr><tr><td>Horas de impresión pendientes</td><td class="r">${fmt(s.hrs)} h</td></tr></table></div>
-${gastosCard()}${cloudCard()}${lockCard()}<div class="oacts"><button class="btn" data-a="copyall">Copiar lista de pedidos</button><button class="btn" data-a="backup">Copia de seguridad</button><button class="btn" data-a="restore">Restaurar copia</button></div>`;}
+${gastosCard()}<div class="card pad"><h3>Exportar a Excel</h3><p class="legend" style="margin:4px 0 10px">Archivos que se abren en Excel o Google Sheets${IS_APP?'. Se guardan en la carpeta Descargas del móvil':''}.</p><div class="oa"><button class="btn" data-a="xped">Pedidos</button><button class="btn" data-a="xgas">Gastos</button><button class="btn" data-a="xpre">Presupuestos</button></div></div>${cloudCard()}${lockCard()}<div class="oacts"><button class="btn" data-a="copyall">Copiar lista de pedidos</button><button class="btn" data-a="backup">Copia de seguridad</button><button class="btn" data-a="restore">Restaurar copia</button></div>`;}
 function render(){const s=stats();
 $('#app').innerHTML=`<div class="wrap"><header><div class="brand"><span class="lg" onclick="this.classList.remove('pr');void this.offsetWidth;this.classList.add('pr')"><img src="${LOGO}" alt="V3D" style="${LGD()}"><i style="${LGD()}"></i></span><span>Pedidos</span></div><div class="save">${h(saveMsg)}</div></header>${!IS_APP&&CLOUD_OK&&!CL.rt?'<div class="card pad" style="border:2px solid var(--acc)"><h3>Conecta para ver tus pedidos</h3><p class="legend" style="margin:4px 0 12px">Entra con tu usuario de Firebase y se cargarán los mismos datos que en la app del móvil.</p><button class="btn pri" data-a="cllogin">Conectar</button></div>':''}
 <div class="stats"><button class="stat" data-a="go" data-v="resumen"><small>Vendido</small><b>${eur(s.tot)}</b></button><button class="stat" data-a="go" data-v="cobrado"><small>Cobrado</small><b style="color:var(--ok)">${eur(s.cob)}</b></button><button class="stat" data-a="go" data-v="debe"><small>Por cobrar</small><b style="color:var(--warn)">${eur(s.pend)}</b></button><button class="stat" data-a="go" data-v="resumen"><small>Beneficio neto</small><b style="color:var(--blue)">${eur(s.net)}</b></button></div>
@@ -301,15 +317,16 @@ d=>{const u=snap();f.adj=num(f.adj)+num(d.g)-s.left;save();refreshFil(f);toast('
 const CFG_DEF={mats:[{n:'PLA',p:20},{n:'PETG',p:22},{n:'TPU',p:30},{n:'PLA Silk',p:25}],printers:[{n:'Mi impresora',w:150,c:400,life:5000,mant:0.05}],kwh:0.18,labor:15,design:20,waste:5,fail:10,fee:0,iva:false,round:0.5,min:5,margins:[30,60,100],names:['Ajustado','Recomendado','Premium']};
 const clone=o=>JSON.parse(JSON.stringify(o));
 S.cfg=Object.assign(clone(CFG_DEF),S.cfg||{});
-const QK='v3d-q',Q_DEF={name:'',qty:1,printer:0,h:'',m:'',fil:[{mat:0,g:''}],prep:10,post:'',design:'',extras:'',pack:'',ship:''};
+const QK='v3d-q',Q_DEF={name:'',qty:1,per:1,printer:0,h:'',m:'',fil:[{mat:0,g:''}],prep:10,post:'',design:'',extras:'',pack:'',ship:''};
 let EDIT=null;
 let Q;try{Q=Object.assign(clone(Q_DEF),JSON.parse(localStorage.getItem(QK))||{});}catch(e){Q=clone(Q_DEF);}
+function qNorm(q0){const q=clone(q0),per=Math.max(1,Math.round(num(q.per)||1));delete q.qid;if(per>1){const mins=(num(q.h)*60+num(q.m))/per;q.h=String(Math.floor(mins/60));q.m=String(r2(mins%60));q.fil=q.fil.map(f=>Object.assign({},f,{g:String(r2(num(f.g)/per))}));}q.per=1;return q;}
 const saveQ=()=>{try{localStorage.setItem(QK,JSON.stringify(Q))}catch(e){}};
 const r2=x=>Math.round(x*100)/100;
 const fmt=x=>(+num(x).toFixed(2)).toLocaleString('es-ES');
-function calc(QQ){const QX=QQ||Q;const c=S.cfg,pr=c.printers[QX.printer]||c.printers[0]||{n:'',w:0,c:0,life:0,mant:0},qty=Math.max(1,Math.round(num(QX.qty))),hrs=num(QX.h)+num(QX.m)/60;
-const grams=QX.fil.reduce((a,f)=>a+num(f.g),0);
-const mat=QX.fil.reduce((a,f)=>{const sf=f.st&&filById(f.st),m=c.mats[f.mat]||c.mats[0]||{p:0},pk=sf&&filPrice(sf)?filPrice(sf):num(m.p);return a+num(f.g)*(1+num(c.waste)/100)*pk/1000;},0);
+function calc(QQ){const QX=QQ||Q;const c=S.cfg,pr=c.printers[QX.printer]||c.printers[0]||{n:'',w:0,c:0,life:0,mant:0},qty=Math.max(1,Math.round(num(QX.qty))),per=Math.max(1,Math.round(num(QX.per)||1)),hrs=(num(QX.h)+num(QX.m)/60)/per;
+const grams=QX.fil.reduce((a,f)=>a+num(f.g),0)/per;
+const mat=QX.fil.reduce((a,f)=>{const sf=f.st&&filById(f.st),m=c.mats[f.mat]||c.mats[0]||{p:0},pk=sf&&filPrice(sf)?filPrice(sf):num(m.p);return a+num(f.g)/per*(1+num(c.waste)/100)*pk/1000;},0);
 const elec=num(pr.w)/1000*hrs*num(c.kwh),amort=num(pr.life)>0?num(pr.c)/num(pr.life)*hrs:0,mant=num(pr.mant)*hrs;
 const fail=(mat+elec+amort+mant)*num(c.fail)/100,post=num(QX.post)/60*num(c.labor),extras=num(QX.extras);
 const unit=mat+elec+amort+mant+fail+post+extras;
@@ -319,7 +336,7 @@ const ivaF=c.iva?1.21:1,fee=Math.min(Math.max(num(c.fee),0),90)/100,step=num(c.r
 const up=x=>r2(Math.ceil(x/step-1e-9)*step);
 const opts=c.margins.map((mg,k)=>{let u=up(cost*(1+num(mg)/100)/(1-fee)*ivaF/qty);if(u*qty<num(c.min))u=up(num(c.min)/qty);const prod=r2(u*qty),profit=prod/ivaF*(1-fee)-cost;
 return{name:c.names[k]||('Opción '+(k+1)),mg:num(mg),u,prod,total:r2(prod+ship),profit,perH:hrs*qty>0?profit/(hrs*qty):0};});
-return{qty,hrs,grams,mat,elec,amort,mant,fail,post,extras,unit,prep,design,pack,fixed,cost,ship,opts,pr};}
+return{qty,per,hrs,grams,mat,elec,amort,mant,fail,post,extras,unit,prep,design,pack,fixed,cost,ship,opts,pr};}
 function costTable(r,qx){const q=r.qty,c=S.cfg;
 const row=(l,v,sub)=>`<tr><td>${l}${sub?`<br><small style="color:var(--mut)">${sub}</small>`:''}</td><td class="r">${eur(v)}</td><td class="r">${eur(v*q)}</td></tr>`;
 const row2=(l,v,sub)=>v?`<tr><td>${l}${sub?`<br><small style="color:var(--mut)">${sub}</small>`:''}</td><td class="r" style="color:var(--mut)">—</td><td class="r">${eur(v)}</td></tr>`:'';
@@ -331,15 +348,24 @@ function qres(){const r=calc(),q=r.qty,c=S.cfg;
 if(!r.hrs&&!r.grams)return '<div class="empty">Pon el tiempo de impresión y los gramos de filamento que te da el laminador para ver el precio.</div>';
 const row=(l,v,sub)=>`<tr><td>${l}${sub?`<br><small style="color:var(--mut)">${sub}</small>`:''}</td><td class="r">${eur(v)}</td><td class="r">${eur(v*q)}</td></tr>`;
 const row2=(l,v,sub)=>v?`<tr><td>${l}${sub?`<br><small style="color:var(--mut)">${sub}</small>`:''}</td><td class="r" style="color:var(--mut)">—</td><td class="r">${eur(v)}</td></tr>`:'';
-return `<div class="opts">${r.opts.map((o,k)=>`<div class="opt ${k===1?'rec':''}"><div class="on">${h(o.name)} <small>margen ${fmt(o.mg)}%</small></div><div class="op">${eur(o.total)}</div><small>${q>1?q+' × '+eur(o.u):'1 unidad'}${r.ship?' + envío '+eur(r.ship):''}${c.iva?' · IVA incl.':''}</small><div class="ob">Beneficio <b>${eur(o.profit)}</b>${r.hrs?` · ${eur(o.perH)}/h de máquina`:''}</div><div class="oa"><button class="btn pri" data-a="q2o" data-k="${k}">Añadir a pedido</button><button class="btn" data-a="qcopy" data-k="${k}">Copiar</button><a class="btn wa" href="https://wa.me/?text=${encodeURIComponent(quoteText(k))}">WhatsApp</a></div></div>`).join('')}</div>
+return `<div class="opts">${r.opts.map((o,k)=>`<div class="opt ${k===1?'rec':''}"><div class="on">${h(o.name)} <small>margen ${fmt(o.mg)}%</small></div><div class="op">${eur(o.total)}</div><small>${q>1?q+' × '+eur(o.u):'1 unidad'}${r.ship?' + envío '+eur(r.ship):''}${c.iva?' · IVA incl.':''}</small><div class="ob">Beneficio <b>${eur(o.profit)}</b>${r.hrs?` · ${eur(o.perH)}/h de máquina`:''}</div><div class="oa"><button class="btn pri" data-a="q2o" data-k="${k}">Añadir a pedido</button><button class="btn" data-a="qcopy" data-k="${k}">Copiar</button><a class="btn wa" href="https://wa.me/?text=${encodeURIComponent(quoteText(k))}">WhatsApp</a></div></div>`).join('')}</div><div class="oa" style="margin:-2px 0 12px"><button class="btn" data-a="qstore">${Q.qid&&(S.quotes||[]).some(x=>x.id===Q.qid)?'Actualizar presupuesto guardado':'Guardar presupuesto'}</button></div>
 <div class="card"><h3>Desglose de costes</h3>${costTable(r,Q)}</div>`;}
+const QST={pendiente:'Pendiente',aceptado:'Aceptado',rechazado:'Rechazado'},QNX={pendiente:'aceptado',aceptado:'rechazado',rechazado:'pendiente'};
+let qShowAll=false;
+function quotesCard(){const L=(S.quotes||[]).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));if(!L.length)return '';const dec=L.filter(x=>x.st!=='pendiente'),ac=L.filter(x=>x.st==='aceptado').length;
+return `<details class="card pad" id="qlist" ${uiQOpen?'open':''}><summary><b>Presupuestos guardados: ${L.length}</b> <small style="color:var(--mut)">${dec.length?'aceptan el '+Math.round(ac/dec.length*100)+'% ('+ac+' de '+dec.length+')':'ninguno decidido todavía'}</small></summary><div style="margin:0 -14px -14px">${L.slice(0,qShowAll?999:10).map(x=>`<div class="it"><div class="itn" data-a="qload" data-v="${x.id}" style="cursor:pointer">${h(x.name||'Pieza 3D')}${x.qty>1?' · '+x.qty+' ud':''}<small>${fdate(x.date)}${x.client?' · '+h(x.client):''} · ${x.st==='aceptado'&&x.price?eur(x.price)+' ('+h(x.opt||'')+')':(x.totals||[]).map(t=>eur(t)).join(' / ')}</small></div><button class="pill" style="background:${x.st==='aceptado'?'var(--ok2)':x.st==='rechazado'?'#fde2e0':'var(--warn2)'};color:${x.st==='aceptado'?'var(--ok)':x.st==='rechazado'?'#c0392b':'var(--warn)'}" data-a="qst" data-v="${x.id}">${QST[x.st]}</button><button class="ed" data-a="qdel" data-v="${x.id}" aria-label="Borrar">✕</button></div>`).join('')}${L.length>10&&!qShowAll?'<div class="oa" style="padding:10px 14px"><button class="btn" data-a="qall">Ver los '+L.length+'</button></div>':''}</div></details>`;}
+let uiQOpen=false;
+function quoteStore(){const r=calc();if(!r.hrs&&!r.grams){toast('Primero calcula el precio');return;}const ex=Q.qid&&(S.quotes||[]).find(x=>x.id===Q.qid);const cl=[...new Set(S.orders.map(x=>x.client))];
+sheet(ex?'Actualizar presupuesto':'Guardar presupuesto',`<datalist id="qcl">${cl.map(c=>`<option value="${h(c)}">`).join('')}</datalist>`+fld('name','Producto',Q.name||(ex&&ex.name)||'','text','required')+fld('client','Cliente (opcional)',ex?ex.client||'':'','text','list="qcl" autocomplete="off"'),
+d=>{if(!Array.isArray(S.quotes))S.quotes=[];Q.name=d.name.trim();saveQ();const v={name:Q.name,client:d.client.trim(),qty:r.qty,totals:r.opts.map(o=>o.total),q:clone(Q)};delete v.q.qid;
+if(ex)Object.assign(ex,v);else{const x={id:uid(),date:today(),st:'pendiente',...v};S.quotes.push(x);Q.qid=x.id;saveQ();}uiQOpen=true;save();toast(ex?'Presupuesto actualizado':'Presupuesto guardado');});}
 function vPresu(){const c=S.cfg;const inp=(k,l,v,ph='')=>`<label class="f"><span>${l}</span><input data-q="${k}" inputmode="decimal" value="${h(v)}" placeholder="${ph}"></label>`;
 const eb=EDIT?(()=>{const[o,i]=find(EDIT.o,EDIT.i);if(!i){EDIT=null;return'';}return `<div class="card pad" style="border:2px solid var(--acc)"><b>Calculando el coste de: ${h(i.name)}</b><p class="legend" style="margin:4px 0 10px">Pedido de ${h(o.client)} · se vende a ${eur(i.price)}/ud. Rellena los datos y guarda: el precio de venta no cambia.</p><div class="oa"><button class="btn pri" data-a="qsave">Guardar coste en el artículo</button><button class="btn" data-a="qcancel">Cancelar</button></div></div>`;})():'';
 return eb+`<div class="card pad"><h3>Pieza</h3>
 <label class="f"><span>Producto</span><input data-q="name" value="${h(Q.name)}" placeholder="Ej. Llavero personalizado"></label>
 <div class="row">${inp('qty','Unidades',Q.qty)}<label class="f"><span>Impresora</span><select data-q="printer">${c.printers.map((p,i)=>`<option value="${i}" ${+Q.printer===i?'selected':''}>${h(p.n)}</option>`).join('')}</select></label></div>
-<span class="lbl">Tiempo de impresión por unidad</span><div class="row">${inp('h','Horas',Q.h,'0')}${inp('m','Minutos',Q.m,'0')}</div>
-<span class="lbl">Filamento por unidad</span>
+<div class="row">${inp('per','Piezas por cama',Q.per||1,'1')}<p class="legend" style="margin:22px 0 0">Si imprimes varias a la vez, pon cuántas caben y los datos de la cama entera.</p></div><span class="lbl" id="lblT">${num(Q.per)>1?'Tiempo de impresión de la cama entera':'Tiempo de impresión por unidad'}</span><div class="row">${inp('h','Horas',Q.h,'0')}${inp('m','Minutos',Q.m,'0')}</div>
+<span class="lbl" id="lblF">${num(Q.per)>1?'Filamento de la cama entera':'Filamento por unidad'}</span>
 ${Q.fil.map((f,i)=>`<div class="frow"><select data-fil="${i}" data-k="mat">${S.fils.length?`<optgroup label="Almacén">${(()=>{const U=filUse();return S.fils.map(x=>`<option value="s:${x.id}" ${f.st===x.id?'selected':''}>${h(filName(x))} · ${fgr(filState(x,U).left)}</option>`).join('');})()}</optgroup><optgroup label="Genérico (no descuenta)">`:''}${c.mats.map((m,j)=>`<option value="m:${j}" ${!f.st&&+f.mat===j?'selected':''}>${h(m.n)} · ${eur(m.p)}/kg</option>`).join('')}${S.fils.length?'</optgroup>':''}</select><input class="sm" data-fil="${i}" data-k="g" inputmode="decimal" value="${h(f.g)}" placeholder="0"><span>g</span>${Q.fil.length>1?`<button class="ed" data-a="delfil" data-i="${i}" aria-label="Quitar">✕</button>`:''}</div>`).join('')}
 <button class="btn" data-a="addfil" style="margin:0 0 12px">+ Otro color o material</button>
 <span class="lbl">Mano de obra y extras</span>
@@ -348,7 +374,7 @@ ${Q.fil.map((f,i)=>`<div class="frow"><select data-fil="${i}" data-k="mat">${S.f
 <div class="row">${inp('pack','Embalaje (€)',Q.pack,'0')}${inp('ship','Envío al cliente (€)',Q.ship,'0')}</div>
 <button class="btn" data-a="qreset">Nuevo presupuesto</button></div>
 <div id="qres">${qres()}</div>
-<details class="card pad" id="cfgd" ${uiCfgOpen?'open':''}><summary><b>Ajustes de cálculo</b> <small style="color:var(--mut)">precios de filamento, impresoras, luz, márgenes…</small></summary>${cfgForm()}</details>`;}
+${quotesCard()}<details class="card pad" id="cfgd" ${uiCfgOpen?'open':''}><summary><b>Ajustes de cálculo</b> <small style="color:var(--mut)">precios de filamento, impresoras, luz, márgenes…</small></summary>${cfgForm()}</details>`;}
 function cfgForm(){const c=S.cfg;const ci=(k,l,v)=>`<label class="f"><span>${l}</span><input data-c="${k}" inputmode="decimal" value="${h(v)}"></label>`;
 return `<span class="lbl">Filamentos (precio de la bobina por kg)</span>${c.mats.map((m,i)=>`<div class="frow"><input data-list="mats" data-i="${i}" data-k="n" value="${h(m.n)}"><input class="sm" data-list="mats" data-i="${i}" data-k="p" inputmode="decimal" value="${h(m.p)}"><span>€/kg</span>${c.mats.length>1?`<button class="ed" data-a="dellist" data-l="mats" data-i="${i}" aria-label="Quitar">✕</button>`:''}</div>`).join('')}
 <button class="btn" data-a="addmat" style="margin-bottom:12px">+ Filamento</button>
@@ -370,14 +396,15 @@ else if(d.c){S.cfg[d.c]=t.type==='checkbox'?t.checked:(d.c==='round'?+t.value:t.
 else if(d.list){S.cfg[d.list][+d.i][d.k]=t.value;cfg=true;}
 else if(d.arr){S.cfg[d.arr][+d.i]=t.value;cfg=true;}
 else return false;
-saveQ();const r=$('#qres');if(r)r.innerHTML=qres();if(cfg)save(true);return true;}
+saveQ();if(d.q==='per'){const m=num(Q.per)>1,a=$('#lblT'),b=$('#lblF');if(a)a.textContent=m?'Tiempo de impresión de la cama entera':'Tiempo de impresión por unidad';if(b)b.textContent=m?'Filamento de la cama entera':'Filamento por unidad';}const r=$('#qres');if(r)r.innerHTML=qres();if(cfg)save(true);return true;}
 function quoteText(k){const r=calc(),o=r.opts[k];return `Presupuesto V3D\n${Q.name||'Pieza impresa en 3D'}${r.qty>1?' · '+r.qty+' unidades':''}\n`+(r.qty>1?`Precio por unidad: ${eur(o.u)}\n`:'')+(r.ship?`Envío: ${eur(r.ship)}\n`:'')+`Total: ${eur(o.total)}${S.cfg.iva?' (IVA incluido)':''}`;}
 function quoteToOrder(k){const r=calc(),o=r.opts[k];const cl=[...new Set(S.orders.map(x=>x.client))];
 sheet('Añadir a pedido · '+o.name,`<datalist id="cls">${cl.map(c=>`<option value="${h(c)}">`).join('')}</datalist>`+fld('client','Cliente (existente o nuevo)','','text','required list="cls" autocomplete="off"')+fld('name','Producto',Q.name||'Pieza 3D','text','required')+`<label class="f"><span>Estado</span><select name="status">${Object.entries(ST).map(([s,l])=>`<option value="${s}">${l}</option>`).join('')}</select></label><label class="chk"><input type="checkbox" name="ex"> <span><b>Uso propio</b><br><small style="color:var(--mut)">No cuenta en ventas ni beneficios. El filamento sí se descuenta.</small></span></label><p class="legend">${r.qty} × ${eur(o.u)}${r.ship?' + envío '+eur(r.ship):''} = ${eur(o.total)}</p>`,
-d=>{const name=d.client.trim();let ord=S.orders.find(x=>x.client.toLowerCase()===name.toLowerCase());
-if(!ord){ord={id:uid(),client:name,date:today(),notes:'',items:[]};S.orders.unshift(ord);}
-ord.items.push({id:uid(),name:d.name.trim(),qty:r.qty,price:o.u,ex:!!d.ex,cost:r2(r.cost/r.qty),hours:r2(r.hrs),status:d.status,notes:'Presupuesto '+o.name,q:clone(Q)});
-if(r.ship)ord.items.push({id:uid(),name:'Envío',qty:1,price:r.ship,cost:r.ship,hours:0,status:d.status,notes:''});
+d=>{const name=d.client.trim(),td=today();let ord=S.orders.find(x=>nkey(x.client)===nkey(name)&&x.date===td);
+if(!ord){const pc=S.orders.find(x=>nkey(x.client)===nkey(name));ord={id:uid(),client:pc?pc.client:name,date:td,notes:'',items:[]};S.orders.unshift(ord);}
+ord.items.push({id:uid(),name:d.name.trim(),qty:r.qty,price:o.u,ex:!!d.ex,cost:r2(r.cost/r.qty),hours:r2(r.hrs),status:d.status,notes:'Presupuesto '+o.name,q:qNorm(Q),d:td});
+if(r.ship)ord.items.push({id:uid(),name:'Envío',qty:1,price:r.ship,cost:r.ship,hours:0,status:d.status,notes:'',d:td});
+if(Q.qid){const sq=(S.quotes||[]).find(x=>x.id===Q.qid);if(sq){sq.st='aceptado';sq.opt=o.name;sq.price=o.total;sq.client=sq.client||ord.client;}}
 view='pedidos';filt='todos';open.add(ord.id);save();scrollTo(0,0);toast('Añadido al pedido de '+ord.client);});}
 function fixIdx(){Q.printer=Math.min(+Q.printer||0,S.cfg.printers.length-1);Q.fil.forEach(f=>{if(f.mat>=S.cfg.mats.length)f.mat=0;if(f.st&&!filById(f.st))delete f.st;});saveQ();}
 
@@ -433,9 +460,9 @@ function askData(o,i){if(i.ex||/^env[ií]o$/i.test(i.name.trim())||(num(i.cost)&
 setTimeout(()=>infoSheet('Faltan datos de '+i.name,`<p class="legend" style="margin:-4px 0 12px">${!num(i.cost)&&!num(i.hours)?'No tiene coste ni horas':!num(i.cost)?'No tiene coste':'No tiene horas de impresión'}. Sin ellos, el beneficio y la cola de impresión no serán exactos. Con los gramos y el tiempo del laminador se calcula en un momento.</p><div class="oa"><button class="btn pri" data-a="icalc" data-o="${o.id}" data-i="${i.id}">Calcular ahora</button></div>`,'ask'),IS_APP?400:80);}
 const fld=(n,l,v,t='text',x='')=>`<label class="f"><span>${l}</span><input name="${n}" type="${t}" value="${h(v)}" ${x}></label>`;
 let catQ=null,catN='';
-function itemForm(o,i){catQ=null;catN='';const n=!i;i=i||{name:'',qty:1,price:'',cost:'',hours:'',status:'pendiente',notes:''};
-const cat=catalog();const fm=sheet(n?'Nuevo artículo · '+o.client:'Editar artículo',`<datalist id="prods">${Object.values(cat).map(p=>`<option value="${h(p.name)}">${eur(p.price)}</option>`).join('')}</datalist>`+fld('name','Producto',i.name,'text','required list="prods" autocomplete="off"')+`<div class="row">${fld('qty','Cantidad',i.qty,'number','min="1" step="1" required')}${fld('price','Precio por unidad (€)',i.price,'number','min="0" step="0.01" required')}</div><div class="row">${fld('cost','Coste/ud (€)',i.cost||'','number','min="0" step="0.01" placeholder="opcional"')}${fld('hours','Horas impresión/ud',i.hours||'','number','min="0" step="any" placeholder="opcional"')}</div><p class="legend" id="cathint" style="margin:-4px 0 10px;color:var(--ok)"></p><label class="f"><span>Estado</span><select name="status">${Object.entries(ST).map(([k,l])=>`<option value="${k}" ${i.status===k?'selected':''}>${l}</option>`).join('')}</select></label><label class="chk"><input type="checkbox" name="ex" ${i.ex?'checked':''}> <span><b>Uso propio</b><br><small style="color:var(--mut)">No cuenta en ventas ni beneficios. El filamento sí se descuenta.</small></span></label>`+fld('notes','Notas',i.notes),
-d=>{const v={name:d.name.trim(),qty:+d.qty||1,price:+d.price||0,cost:+d.cost||0,hours:+d.hours||0,status:d.status,ex:!!d.ex,notes:d.notes.trim()};if(n){const it={id:uid(),...v};if(catQ&&nkey(catN)===nkey(v.name))it.q=clone(catQ);o.items.push(it);save();askData(o,it);}else{Object.assign(i,v);save();}},
+function itemForm(o,i){catQ=null;catN='';const n=!i;i=i||{name:'',qty:1,price:'',cost:'',hours:'',status:'pendiente',notes:'',d:today()};
+const cat=catalog();const fm=sheet(n?'Nuevo artículo · '+o.client:'Editar artículo',`<datalist id="prods">${Object.values(cat).map(p=>`<option value="${h(p.name)}">${eur(p.price)}</option>`).join('')}</datalist>`+fld('name','Producto',i.name,'text','required list="prods" autocomplete="off"')+`<div class="row">${fld('qty','Cantidad',i.qty,'number','min="1" step="1" required')}${fld('price','Precio por unidad (€)',i.price,'number','min="0" step="0.01" required')}</div><div class="row">${fld('cost','Coste/ud (€)',i.cost||'','number','min="0" step="0.01" placeholder="opcional"')}${fld('hours','Horas impresión/ud',i.hours||'','number','min="0" step="any" placeholder="opcional"')}</div><p class="legend" id="cathint" style="margin:-4px 0 10px;color:var(--ok)"></p><div class="row">${fld('d','Fecha',i.d||o.date||today(),'date')}<label class="f"><span>Estado</span><select name="status">${Object.entries(ST).map(([k,l])=>`<option value="${k}" ${i.status===k?'selected':''}>${l}</option>`).join('')}</select></label></div><label class="chk"><input type="checkbox" name="ex" ${i.ex?'checked':''}> <span><b>Uso propio</b><br><small style="color:var(--mut)">No cuenta en ventas ni beneficios. El filamento sí se descuenta.</small></span></label>`+fld('notes','Notas',i.notes),
+d=>{const v={name:d.name.trim(),qty:+d.qty||1,price:+d.price||0,cost:+d.cost||0,hours:+d.hours||0,status:d.status,ex:!!d.ex,notes:d.notes.trim(),d:d.d||today()};if(n){const it={id:uid(),...v};if(catQ&&nkey(catN)===nkey(v.name))it.q=clone(catQ);o.items.push(it);save();askData(o,it);}else{Object.assign(i,v);save();}},
 n?null:()=>{const u=snap();o.items=o.items.filter(x=>x!==i);save();toast('Artículo borrado',u);});
 if(n){const nm=fm.elements.namedItem('name'),E=fm.elements,hint=fm.querySelector('#cathint');let auto=null;
 const fill=()=>{const p=cat[nkey(nm.value)];catQ=null;catN='';if(!p){hint.textContent='';return;}const v=fromCat(p,Math.max(1,+E.qty.value||1));
@@ -520,7 +547,7 @@ else if(a==='go'){const v=b.dataset.v;if(v==='resumen')view='resumen';else{view=
 else if(a==='filt'){filt=b.dataset.v;render();}
 else if(a==='addfil'){{const lf=Q.fil[Q.fil.length-1];Q.fil.push(lf&&lf.st?{mat:lf.mat,st:lf.st,g:''}:{mat:lf?lf.mat:0,g:''});}saveQ();render();}
 else if(a==='delfil'){Q.fil.splice(+b.dataset.i,1);saveQ();render();}
-else if(a==='qreset'){const p=Q.printer;Q=clone(Q_DEF);Q.printer=p;saveQ();render();}
+else if(a==='qreset'){const p=Q.printer;Q=clone(Q_DEF);delete Q.qid;Q.printer=p;saveQ();render();}
 else if(a==='addmat'){S.cfg.mats.push({n:'Nuevo filamento',p:20});save();}
 else if(a==='addpr'){S.cfg.printers.push({n:'Impresora '+(S.cfg.printers.length+1),w:150,c:400,life:5000,mant:0.05});save();}
 else if(a==='dellist'){S.cfg[b.dataset.l].splice(+b.dataset.i,1);fixIdx();save();}
@@ -548,6 +575,14 @@ else if(a==='paydel'){const u=snap();o.pays=(o.pays||[]).filter(y=>y.id!==b.data
 else if(a==='gnew')gastoForm();
 else if(a==='gedit')gastoForm((S.gastos||[]).find(g=>g.id===b.dataset.v));
 else if(a==='gall'){gShowAll=true;render();}
+else if(a==='qstore')quoteStore();
+else if(a==='qload'){const x=(S.quotes||[]).find(y=>y.id===b.dataset.v);if(x){EDIT=null;Q=Object.assign(clone(Q_DEF),clone(x.q));Q.qid=x.id;fixIdx();saveQ();render();scrollTo(0,0);toast('Presupuesto cargado');}}
+else if(a==='qst'){const x=(S.quotes||[]).find(y=>y.id===b.dataset.v);if(x){x.st=QNX[x.st]||'pendiente';save();}}
+else if(a==='qdel'){const u=snap();S.quotes=(S.quotes||[]).filter(y=>y.id!==b.dataset.v);if(Q.qid===b.dataset.v){delete Q.qid;saveQ();}save();toast('Presupuesto borrado',u);}
+else if(a==='qall'){qShowAll=true;render();}
+else if(a==='xped')exportCsv('pedidos',csvPedidos());
+else if(a==='xgas')exportCsv('gastos',csvGastos());
+else if(a==='xpre')exportCsv('presupuestos',csvPres());
 else if(a==='paidh'){const u=snap();o.items.forEach(x=>{if((x.status==='hecho'||x.status==='entregado')&&!x.ex)x.status='cobrado';});save();toast('Cobrado: '+o.client,u);}
 else if(a==='paid'){const u=snap();o.items.forEach(x=>x.status='cobrado');save();toast('Pedido cobrado',u);}
 else if(a==='copy')copy(orderText(o));
@@ -563,7 +598,7 @@ else if(a==='ifil')filAssign(o,i);
 else if(a==='icalc'){document.querySelectorAll('.ov').forEach(x=>x.remove());if(IS_APP&&location.hash==='#m')history.back();
 Q=i.q?Object.assign(clone(Q_DEF),clone(i.q)):Object.assign(clone(Q_DEF),{name:i.name,h:+i.hours?String(Math.floor(i.hours)):'',m:+i.hours?String(Math.round((i.hours%1)*60)):''});Q.qty=i.qty;fixIdx();
 EDIT={o:o.id,i:i.id};view='presu';render();scrollTo(0,0);}
-else if(a==='qsave'){const[o2,i2]=find(EDIT.o,EDIT.i);if(i2){const r=calc();const u=snap();i2.cost=r2(r.cost/r.qty);i2.hours=r2(r.hrs);i2.q=clone(Q);delete i2.q.qty;delete i2.q.fo;
+else if(a==='qsave'){const[o2,i2]=find(EDIT.o,EDIT.i);if(i2){const r=calc();const u=snap();i2.cost=r2(r.cost/r.qty);i2.hours=r2(r.hrs);i2.q=qNorm(Q);delete i2.q.qty;delete i2.q.fo;
 EDIT=null;view='pedidos';open.add(o2.id);save();toast('Coste guardado: '+eur(i2.cost)+'/ud',u);}}
 else if(a==='qcancel'){EDIT=null;view='pedidos';render();}
 else if(a==='cllogin')clLoginForm();
@@ -575,7 +610,7 @@ else if(a==='cllogout'){if(b.dataset.sure){CL={};clTok=null;clSave();clSet('Guar
 else if(a==='backup')copy(JSON.stringify(S));
 else if(a==='restore')restore();
 else if(a==='copyall')copy(S.orders.map(orderText).join('\n\n'));});
-document.addEventListener('toggle',e=>{if(e.target.classList&&e.target.classList.contains('alert'))UIA[e.target.dataset.k]=e.target.open;if(e.target.id==='cfgd'){uiCfgOpen=e.target.open;saveUI();}},true);
+document.addEventListener('toggle',e=>{if(e.target.id==='qlist')uiQOpen=e.target.open;if(e.target.classList&&e.target.classList.contains('alert'))UIA[e.target.dataset.k]=e.target.open;if(e.target.id==='cfgd'){uiCfgOpen=e.target.open;saveUI();}},true);
 let sT;addEventListener('scroll',()=>{clearTimeout(sT);sT=setTimeout(saveUI,300);});
 document.addEventListener('input',e=>{if(onQ(e.target))return;if(e.target.dataset.a==='q'){q=e.target.value;const p=e.target.selectionStart;render();const s=$('.search');s.focus();s.setSelectionRange(p,p);}});
 render();if(LOCK.h)showLock();if(UIY)scrollTo(0,UIY);if(CL.rt&&CLOUD_OK)setTimeout(clSync,1500);if(typeof LNEW!=='undefined')tm=setTimeout(pub,3000);
