@@ -175,7 +175,7 @@ const bb=ov.querySelector('#lkbio');if(bb){bb.onclick=bioAuth;setTimeout(bioAuth
 function unlock(){locked=false;lkTries=0;const ov=document.getElementById('lock');if(ov)ov.remove();}
 function bioAuth(){if(!bioOk())return;lkAuth=true;try{NAT.auth();}catch(e){lkAuth=false;}}
 window.v3dAuthOk=()=>{lkAuth=false;unlock();};
-window.v3dAuthFail=()=>{lkAuth=false;const i=document.getElementById('lkpin');if(i)i.focus();};
+window.v3dAuthFail=c=>{lkAuth=false;const i=document.getElementById('lkpin'),m=document.getElementById('lkmsg');if(m&&![5,10,13].includes(c))m.textContent=c===-1?'Este móvil no deja usar la huella aquí. Usa el PIN.':c===11?'No tienes ninguna huella registrada en el móvil.':c===7||c===9?'Demasiados intentos con la huella. Usa el PIN.':'No se pudo usar la huella (código '+c+'). Usa el PIN.';if(i)i.focus();};
 window.v3dPause=()=>{if(!lkAuth&&!locked)lkAway=Date.now();};
 window.v3dResume=()=>{if(!lkAuth&&LOCK.h&&lkAway&&Date.now()-lkAway>60000)showLock();lkAway=0;};
 document.addEventListener('visibilitychange',()=>{if(IS_APP)return;if(document.visibilityState==='hidden')v3dPause();else v3dResume();});
