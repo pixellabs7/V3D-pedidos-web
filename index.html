@@ -110,7 +110,7 @@ const uid=()=>Math.random().toString(36).slice(2,9);
 const ot=o=>o.items.reduce((a,i)=>a+lt(i),0);
 const oPend=o=>o.items.filter(i=>i.status!=='cobrado').reduce((a,i)=>a+lt(i),0);
 function buildDoc(){const i=SRC.indexOf(OPEN)+OPEN.length,j=SRC.indexOf('</'+'script>',i);return SRC.slice(0,i)+JSON.stringify(S).replace(/</g,'\\u003c')+SRC.slice(j);}
-function save(quiet){S.rev=(S.rev||0)+1;try{localStorage.setItem(SK,JSON.stringify(S))}catch(e){}clQueue();setSave('Guardando…');clearTimeout(tm);tm=setTimeout(pub,1500);if(!quiet)render();}
+function save(quiet){stampDone();S.rev=(S.rev||0)+1;try{localStorage.setItem(SK,JSON.stringify(S))}catch(e){}clQueue();setSave('Guardando…');clearTimeout(tm);tm=setTimeout(pub,1500);if(!quiet)render();}
 async function pub(){const a=await apiP;if(!a){setSave(CL.rt&&CLOUD_OK?(clMsg||'Guardado'):'Guardado en este dispositivo');return;}const ae=document.activeElement;if(ae&&/INPUT|SELECT|TEXTAREA/.test(ae.tagName)){clearTimeout(tm);tm=setTimeout(pub,2000);return;}saveUI();try{await a.publish(buildDoc());setSave('Guardado ✓');}catch(e){setSave(e&&e.code==='conflict'?'Actualizado desde otro dispositivo':'Sin permiso para guardar');}}
 function setSave(m){saveMsg=m;const el=$('.save');if(el)el.textContent=m;}
 function toast(m,undo){document.querySelectorAll('.toast').forEach(x=>x.remove());const t=document.createElement('div');t.className='toast';const sp=document.createElement('span');sp.textContent=m;t.appendChild(sp);
@@ -121,8 +121,23 @@ function stats(){let tot=0,cob=0,ph=0,hrs=0,cost=0,cobCost=0;S.orders.forEach(o=
 function itemRow(o,i){const sub=[];if(i.qty>1)sub.push(i.qty+' × '+eur(i.price));if(+i.hours)sub.push(i.hours+' h');if(+i.cost)sub.push('coste '+eur(i.cost*i.qty));if(i.notes)sub.push(h(i.notes));
 sub.push(`<span style="color:var(--acc)">${i.q?'ver desglose':'calcular coste'}</span>`);
 return `<div class="it"><div class="itn" data-a="idet" data-o="${o.id}" data-i="${i.id}" style="cursor:pointer">${h(i.name)}<small>${sub.join(' · ')}</small></div>${i.ex?'<span class="itp" style="color:var(--mut);font-size:12px;font-weight:600">uso propio</span>':`<span class="itp">${eur(lt(i))}</span>`}<button class="pill s-${i.status}" data-a="cyc" data-o="${o.id}" data-i="${i.id}">${ST[i.status]}</button><button class="ed" data-a="edi" data-o="${o.id}" data-i="${i.id}" aria-label="Editar">✎</button></div>`;}
+// ---- Avisos: cobros atrasados y artículos sin coste ----
+const isShip=i=>/^env[ií]o$/i.test((i.name||'').trim());
+const dayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+const daysSince=d=>d?Math.max(0,Math.floor((Date.parse(dayStr())-Date.parse(d))/86400000)):0;
+function stampDone(){S.orders.forEach(o=>o.items.forEach(i=>{if(i.status==='hecho'){if(!i.hd)i.hd=dayStr();}else if(i.status==='pendiente'&&i.hd)delete i.hd;}));}
+S.orders.forEach(o=>o.items.forEach(i=>{if(i.status==='hecho'&&!i.hd)i.hd=o.date||dayStr();}));
+let UIA={};
+const DUE=()=>Math.max(0,num(S.cfg.dueDays??7));
+function overdue(){const L=[];S.orders.forEach(o=>{const its=o.items.filter(i=>i.status==='hecho'&&!i.ex&&lt(i)>0);if(!its.length)return;const d=Math.max(...its.map(i=>daysSince(i.hd||o.date)));if(d<DUE())return;L.push({o,its,amt:its.reduce((a,i)=>a+lt(i),0),d});});return L.sort((a,b)=>b.d-a.d);}
+function noCost(){const L=[];S.orders.forEach(o=>o.items.forEach(i=>{if(i.ex||isShip(i)||!lt(i))return;if(!num(i.cost))L.push([o,i]);}));return L;}
+function chaseText(x){return `¡Hola ${x.o.client}! Te escribo de V3D por tu pedido${x.o.date?' del '+fdate(x.o.date):''}:\n`+x.its.map(i=>`• ${i.qty>1?i.qty+' × ':''}${i.name}: ${eur(lt(i))}`).join('\n')+`\nQueda pendiente de pago ${eur(x.amt)}. ¿Cuándo te viene bien? ¡Gracias!`;}
+function vAvisos(){const od=overdue(),nc=noCost();let out='';
+if(od.length){const tot=od.reduce((a,x)=>a+x.amt,0);out+=`<details class="card pad alert" data-k="od" ${UIA.od?'open':''}><summary><b style="color:#c0392b">Cobros atrasados: ${od.length}</b> <small style="color:var(--mut)">${eur(tot)} entregado sin cobrar</small></summary><div style="margin:0 -14px -14px">${od.map(x=>`<div class="it" style="border-bottom:0"><div class="itn"><b style="font-weight:600">${h(x.o.client)}</b><small>${x.its.length} artículo${x.its.length>1?'s':''} · entregado hace <b style="color:${x.d>=30?'#c0392b':'var(--warn)'}">${x.d} día${x.d!==1?'s':''}</b></small></div><span class="itp">${eur(x.amt)}</span></div><div class="oa" style="padding:0 14px 12px;border-bottom:1px solid var(--line)"><a class="btn wa" href="https://wa.me/?text=${encodeURIComponent(chaseText(x))}">Reclamar por WhatsApp</a><button class="btn" data-a="paidh" data-o="${x.o.id}">Ya me ha pagado</button></div>`).join('')}</div></details>`;}
+if(nc.length)out+=`<details class="card pad alert" data-k="nc" ${UIA.nc?'open':''}><summary><b style="color:var(--warn)">Sin coste: ${nc.length} artículo${nc.length>1?'s':''}</b> <small style="color:var(--mut)">su beneficio sale inflado</small></summary><div style="margin:0 -14px -14px">${nc.map(([o,i])=>`<div class="it"><div class="itn">${i.qty>1?i.qty+' × ':''}${h(i.name)}<small>${h(o.client)} · ${eur(lt(i))}</small></div><button class="btn pri" data-a="icalc" data-o="${o.id}" data-i="${i.id}" style="padding:6px 10px;font-size:12px">Calcular</button></div>`).join('')}</div></details>`;
+return out;}
 function vPedidos(){const qq=q.trim().toLowerCase();const list=S.orders.filter(o=>FILT[filt][1](o)&&(!qq||o.client.toLowerCase().includes(qq)||o.items.some(i=>i.name.toLowerCase().includes(qq)))).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
-let out=`<input class="search" placeholder="Buscar cliente o producto…" value="${h(q)}" data-a="q"><div class="chips">${Object.entries(FILT).map(([k,[l,f]])=>`<button class="${filt===k?'on':''}" data-a="filt" data-v="${k}">${l}<b>${S.orders.filter(f).length}</b></button>`).join('')}</div><p class="legend">Toca el estado para cambiarlo: Por hacer → Hecho → Cobrado</p>`;
+let out=vAvisos()+`<input class="search" placeholder="Buscar cliente o producto…" value="${h(q)}" data-a="q"><div class="chips">${Object.entries(FILT).map(([k,[l,f]])=>`<button class="${filt===k?'on':''}" data-a="filt" data-v="${k}">${l}<b>${S.orders.filter(f).length}</b></button>`).join('')}</div><p class="legend">Toca el estado para cambiarlo: Por hacer → Hecho → Cobrado</p>`;
 if(!list.length)return out+'<div class="empty">No hay pedidos</div>';
 const CB=filt==='cobrado';
 return out+list.map(o=>{const its=CB?o.items.filter(i=>i.status==='cobrado'):o.items,t=CB?its.reduce((a,i)=>a+lt(i),0):ot(o),p=oPend(o),n=o.items.filter(i=>i.status==='pendiente').length,isO=open.has(o.id);
@@ -268,7 +283,7 @@ return `<span class="lbl">Filamentos (precio de la bobina por kg)</span>${c.mats
 <div class="row">${ci('fail','Piezas que fallan (%)',c.fail)}${ci('fee','Comisión venta/pago (%)',c.fee)}</div>
 <span class="lbl">Precio final</span>
 <div class="row">${ci('min','Pedido mínimo (€)',c.min)}<label class="f"><span>Redondear hacia arriba a</span><select data-c="round">${[[0.01,'Sin redondeo'],[0.1,'0,10 €'],[0.5,'0,50 €'],[1,'1 €'],[5,'5 €']].map(([v,l])=>`<option value="${v}" ${num(c.round)===v?'selected':''}>${l}</option>`).join('')}</select></label></div>
-<label class="chk"><input type="checkbox" data-c="iva" ${c.iva?'checked':''}> Sumar IVA (21%) al precio</label>
+<label class="f"><span>Avisar de cobros pendientes tras (días desde que lo marcas hecho)</span><input data-c="dueDays" inputmode="decimal" value="${h(c.dueDays??7)}"></label><label class="chk"><input type="checkbox" data-c="iva" ${c.iva?'checked':''}> Sumar IVA (21%) al precio</label>
 ${c.margins.map((m,k)=>`<div class="row"><label class="f"><span>Nombre opción ${k+1}</span><input data-arr="names" data-i="${k}" value="${h(c.names[k])}"></label><label class="f"><span>Margen sobre coste (%)</span><input data-arr="margins" data-i="${k}" inputmode="decimal" value="${h(m)}"></label></div>`).join('')}
 <button class="btn" data-a="cfgreset">Restaurar valores por defecto</button>`;}
 function onQ(t){const d=t.dataset;let cfg=false;
@@ -428,6 +443,7 @@ else if(a==='edi')itemForm(o,i);
 else if(a==='addi')itemForm(o);
 else if(a==='edo')orderForm(o);
 else if(a==='newo')orderForm();
+else if(a==='paidh'){const u=snap();o.items.forEach(x=>{if(x.status==='hecho'&&!x.ex)x.status='cobrado';});save();toast('Cobrado: '+o.client,u);}
 else if(a==='paid'){const u=snap();o.items.forEach(x=>x.status='cobrado');save();toast('Pedido cobrado',u);}
 else if(a==='copy')copy(orderText(o));
 else if(a==='osum')orderSummary(o);
@@ -454,7 +470,7 @@ else if(a==='cllogout'){if(b.dataset.sure){CL={};clTok=null;clSave();clSet('Guar
 else if(a==='backup')copy(JSON.stringify(S));
 else if(a==='restore')restore();
 else if(a==='copyall')copy(S.orders.map(orderText).join('\n\n'));});
-document.addEventListener('toggle',e=>{if(e.target.id==='cfgd'){uiCfgOpen=e.target.open;saveUI();}},true);
+document.addEventListener('toggle',e=>{if(e.target.classList&&e.target.classList.contains('alert'))UIA[e.target.dataset.k]=e.target.open;if(e.target.id==='cfgd'){uiCfgOpen=e.target.open;saveUI();}},true);
 let sT;addEventListener('scroll',()=>{clearTimeout(sT);sT=setTimeout(saveUI,300);});
 document.addEventListener('input',e=>{if(onQ(e.target))return;if(e.target.dataset.a==='q'){q=e.target.value;const p=e.target.selectionStart;render();const s=$('.search');s.focus();s.setSelectionRange(p,p);}});
 render();if(UIY)scrollTo(0,UIY);if(CL.rt&&CLOUD_OK)setTimeout(clSync,1500);if(typeof LNEW!=='undefined')tm=setTimeout(pub,3000);
