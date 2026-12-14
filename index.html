@@ -486,7 +486,7 @@ const AUTHMSG={EMAIL_NOT_FOUND:'Ese email no tiene usuario en Firebase',INVALID_
 async function fbErr(r){let m='';try{const j=await r.json();m=(j.error&&(j.error.status==='PERMISSION_DENIED'?'PERMISSION_DENIED':(j.error.message||j.error.status)))||'';}catch(e){}m=m||('HTTP '+r.status);const k=m.split(/[ :]/)[0];return AUTHMSG[k]||m;}
 function clSet(m){clMsg=m;setSave(m);const el=document.getElementById('clst');if(el)el.textContent=clLine();}
 function ago(t){const s=(Date.now()-t)/1000;if(s<60)return 'hace un momento';if(s<3600)return 'hace '+Math.round(s/60)+' min';if(s<86400)return 'hace '+Math.round(s/3600)+' h';return new Date(t).toLocaleDateString('es-ES');}
-const clLine=()=>`☁ ${CL.email||''} · ${CL.last?'última copia '+ago(CL.last):'sin copia todavía'}${clMsg&&!/^Copia/.test(clMsg)?' · '+clMsg:''}`;
+const clLine=()=>`☁ ${CL.email||''} · ${CL.last?'última copia '+ago(CL.last):'sin copia todavía'}${CL.kb?' · ocupa '+CL.kb+' KB de 1024':''}${clMsg&&!/^Copia/.test(clMsg)?' · '+clMsg:''}`;
 async function clLogin(email,pass){const r=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+FB.key,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password:pass,returnSecureToken:true})});
 if(!r.ok)throw new Error(await fbErr(r));const j=await r.json();clTok=j.idToken;clExp=Date.now()+((+j.expiresIn||3600)-60)*1000;CL={email:j.email,rt:j.refreshToken};clSave();}
 async function clToken(){if(clTok&&Date.now()<clExp)return clTok;if(!CL.rt)throw new Error('No conectado');
@@ -494,9 +494,17 @@ const r=await fetch('https://securetoken.googleapis.com/v1/token?key='+FB.key,{m
 if(!r.ok){const m=await fbErr(r);if(/TOKEN_EXPIRED|USER_NOT_FOUND|INVALID_REFRESH_TOKEN|USER_DISABLED|desactivado/.test(m)){CL={};clSave();render();}throw new Error(m);}
 const j=await r.json();clTok=j.id_token;clExp=Date.now()+((+j.expires_in||3600)-60)*1000;if(j.refresh_token&&j.refresh_token!==CL.rt){CL.rt=j.refresh_token;clSave();}return clTok;}
 async function fsGet(id){const t=await clToken();const r=await fetch(FSD+'/'+id,{headers:{Authorization:'Bearer '+t}});if(r.status===404)return null;if(!r.ok)throw new Error(await fbErr(r));
-const j=await r.json(),f=j.fields||{};return{rev:+((f.rev&&f.rev.integerValue)||0),data:f.data&&f.data.stringValue,ut:j.updateTime,at:f.at&&f.at.timestampValue};}
-async function fsPut(id,obj,pre){const t=await clToken();const data=JSON.stringify(obj);if(data.length>950000)throw new Error('Demasiados datos para una copia');
-const body={fields:{data:{stringValue:data},rev:{integerValue:String(obj.rev||0)},at:{timestampValue:new Date().toISOString()},dev:{stringValue:IS_APP?'móvil':'web'},pedidos:{integerValue:String((obj.orders||[]).length)}}};
+const j=await r.json(),f=j.fields||{};let data=f.data&&f.data.stringValue;if(f.dataz&&f.dataz.bytesValue)data=await gunz(b64d(f.dataz.bytesValue));return{rev:+((f.rev&&f.rev.integerValue)||0),data,ut:j.updateTime,at:f.at&&f.at.timestampValue};}
+const CANZ=typeof CompressionStream==='function'&&typeof DecompressionStream==='function';
+const b64e=u8=>{let x='';for(let i=0;i<u8.length;i+=0x8000)x+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(x);};
+const b64d=b=>{const x=atob(b),u=new Uint8Array(x.length);for(let i=0;i<x.length;i++)u[i]=x.charCodeAt(i);return u;};
+async function gz(str){return new Uint8Array(await new Response(new Blob([str]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());}
+async function gunz(u8){if(!CANZ)throw new Error('Este dispositivo no puede leer la copia comprimida: actualiza Android System WebView');return await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'))).text();}
+async function fsPut(id,obj,pre){const t=await clToken();const data=JSON.stringify(obj);let df,kb;
+if(CANZ){const z=await gz(data);kb=Math.ceil(z.length/1024);if(z.length>1000000)throw new Error('Demasiados datos para una copia');df={dataz:{bytesValue:b64e(z)}};}
+else{kb=Math.ceil(data.length/1024);if(data.length>950000)throw new Error('Demasiados datos para una copia');df={data:{stringValue:data}};}
+if(id==='estado'){CL.kb=kb;CL.raw=Math.ceil(data.length/1024);}
+const body={fields:{...df,rev:{integerValue:String(obj.rev||0)},at:{timestampValue:new Date().toISOString()},dev:{stringValue:IS_APP?'móvil':'web'},pedidos:{integerValue:String((obj.orders||[]).length)}}};
 const r=await fetch(FSD+'/'+id+(pre?'?'+pre:''),{method:'PATCH',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify(body)});
 if(!r.ok){const e=new Error(await fbErr(r));e.code=r.status;throw e;}return (await r.json()).updateTime;}
 const clDay=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
