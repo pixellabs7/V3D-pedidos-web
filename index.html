@@ -235,27 +235,31 @@ return `<div class="card pad"><h3>Ventas y beneficio por mes</h3><div class="lgd
 <p class="legend" id="chread" style="margin:2px 0 6px"><b style="color:var(--ink)">${ml(sel)}</b> · vendido <b style="color:var(--ink)">${eur(s.t)}</b> · beneficio <b style="color:var(--ink)">${eur(s.b)}</b></p>
 <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Ventas y beneficio de los últimos ${ks.length} meses">${g}</svg><p class="legend" style="margin:4px 0 0">Toca un mes para ver sus cifras. El detalle está en la tabla de abajo.</p></div>`;}
 // ---- Recibo en imagen ----
-function receiptCanvas(o){const W=1080,P=72,its=o.items.filter(i=>!i.ex),cli=cliGet(o.client)||{};
-const cv=document.createElement('canvas'),x=cv.getContext('2d');const lines=its.length;const Hh=560+lines*96+(oPays(o)?96:0)+(oPend(o)?96:0)+200;cv.width=W;cv.height=Hh;
+function rcCalc(o,its){const tot=its.reduce((a,i)=>a+lt(i),0),cob=its.filter(i=>i.status==='cobrado').reduce((a,i)=>a+lt(i),0),openSel=tot-cob,op=oOpen(o),share=op>0?Math.min(oPays(o),op)*openSel/op:0;return{tot,cob,share:r2(share),pend:r2(Math.max(0,openSel-share))};}
+function receiptCanvas(o,ids){const W=1080,P=72,its=o.items.filter(i=>!i.ex&&(!ids||ids.includes(i.id))),cli=cliGet(o.client)||{},rc=rcCalc(o,its);
+const cv=document.createElement('canvas'),x=cv.getContext('2d');const lines=its.length;const Hh=560+lines*96+(rc.share?96:0)+(rc.pend?96:0)+200;cv.width=W;cv.height=Hh;
 x.fillStyle='#ffffff';x.fillRect(0,0,W,Hh);x.fillStyle='#e8631c';x.fillRect(0,0,W,16);
 const F=(sz,w)=>`${w||400} ${sz}px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif`;
 return new Promise(res=>{const img=new Image();img.onload=img.onerror=()=>{try{if(img.naturalWidth){const lw=340,lh=lw*img.naturalHeight/img.naturalWidth;x.drawImage(img,P,64,lw,lh);}}catch(e){}
-x.fillStyle='#6e6e73';x.font=F(30);x.textAlign='right';x.fillText('IMPRESIONES 3D',W-P,110);x.fillText(o.date?new Date(o.date+'T12:00').toLocaleDateString('es-ES'):'',W-P,156);
-let y=280;x.textAlign='left';x.fillStyle='#1d1d1f';x.font=F(52,700);x.fillText('Pedido de '+o.client,P,y);y+=54;x.font=F(30);x.fillStyle='#6e6e73';x.fillText(o.items.length+' artículo'+(o.items.length!==1?'s':'')+(o.due?' · entrega '+fdate(o.due):''),P,y);
+x.fillStyle='#6e6e73';x.font=F(30);x.textAlign='right';x.fillText('IMPRESIONES 3D',W-P,110);x.fillText(new Date().toLocaleDateString('es-ES'),W-P,156);
+let y=280;x.textAlign='left';x.fillStyle='#1d1d1f';x.font=F(52,700);x.fillText('Recibo · '+o.client,P,y);y+=54;x.font=F(30);x.fillStyle='#6e6e73';x.fillText(its.length+' artículo'+(its.length!==1?'s':'')+' · pedido del '+(o.date?fdate(o.date)+'/'+o.date.slice(0,4):''),P,y);
 y+=56;x.fillStyle='#e6e4df';x.fillRect(P,y,W-2*P,3);y+=70;
 its.forEach(i=>{x.textAlign='left';x.fillStyle='#1d1d1f';x.font=F(36,600);let n=(i.qty>1?i.qty+' × ':'')+i.name;while(x.measureText(n).width>W-2*P-260&&n.length>4)n=n.slice(0,-2);if(n!==(i.qty>1?i.qty+' × ':'')+i.name)n+='…';x.fillText(n,P,y);
 x.textAlign='right';x.fillText(eur(lt(i)),W-P,y);x.font=F(26);x.fillStyle=i.status==='cobrado'?'#1f8a4c':'#6e6e73';x.fillText(i.status==='cobrado'?'Pagado':i.qty>1?eur(i.price)+' / ud':'',W-P,y+38);y+=96;});
 x.fillStyle='#e6e4df';x.fillRect(P,y-40,W-2*P,3);y+=30;
 const row=(l,v,c,b)=>{x.textAlign='left';x.fillStyle=c||'#1d1d1f';x.font=F(b?48:34,b?800:500);x.fillText(l,P,y);x.textAlign='right';x.fillText(v,W-P,y);y+=96;};
-row('Total',eur(ot(o)),'#1d1d1f',1);const pa=Math.min(oPays(o),oOpen(o));if(pa)row('Pagado a cuenta',eur(pa),'#1f8a4c');const pe=oPend(o);row(pe?'Pendiente':'Todo pagado',pe?eur(pe):'✓',pe?'#b7791f':'#1f8a4c',!!pe);
+row('Total',eur(rc.tot),'#1d1d1f',1);if(rc.share)row('Pagado a cuenta',eur(rc.share),'#1f8a4c');row(rc.pend?'Pendiente':'Todo pagado',rc.pend?eur(rc.pend):'✓',rc.pend?'#b7791f':'#1f8a4c',!!rc.pend);
 y+=10;x.textAlign='center';x.fillStyle='#6e6e73';x.font=F(28);x.fillText('¡Gracias por tu pedido!'+(cli.ig?'  ·  @'+cli.ig:''),W/2,y);const out=document.createElement('canvas');out.width=W;out.height=Math.min(Hh,Math.ceil(y+70));out.getContext('2d').drawImage(cv,0,0);res(out);};img.src=LOGO;});}
-async function receipt(o){const cv=await receiptCanvas(o),url=cv.toDataURL('image/png'),fn='V3D-recibo-'+o.client.replace(/[^\wáéíóúñü-]+/gi,'_')+'-'+today()+'.png';
-infoSheet('Recibo de '+o.client,`<img src="${url}" alt="Recibo" style="width:100%;border-radius:12px;border:1px solid var(--line);display:block;margin-bottom:12px"><div class="oa"><button class="btn pri" data-a="rcsave" data-o="${o.id}">${IS_APP?'Guardar en la galería':'Descargar'}</button>${navigator.canShare&&!IS_APP?`<button class="btn wa" data-a="rcshare" data-o="${o.id}">Compartir</button>`:''}</div><p class="legend" style="margin:10px 0 0">${IS_APP?'Se guarda en Imágenes › V3D. Desde WhatsApp, adjunta la imagen al chat del cliente.':'Mándala al cliente por WhatsApp como una foto.'}</p>`,'rc');rcLast={o:o.id,url,fn};}
+function receiptPick(o){const its=o.items.filter(i=>!i.ex);if(its.length<=1){receipt(o,its.map(i=>i.id));return;}
+const rf=sheet('¿Qué va en el recibo?',`<p class="legend" style="margin:-4px 0 10px">Marca los artículos que quieres en este recibo.</p>`+its.map(i=>`<label class="chk"><input type="checkbox" name="it_${i.id}" ${i.status!=='cobrado'?'checked':''}> <span>${i.qty>1?i.qty+' × ':''}${h(i.name)} · ${eur(lt(i))}<br><small style="color:var(--mut)">${fdate(i.d||o.date)} · ${ST[i.status]}</small></span></label>`).join(''),
+d=>{const ids=Object.keys(d).filter(k=>k.startsWith('it_')).map(k=>k.slice(3));if(!ids.length){toast('Marca al menos un artículo');return false;}setTimeout(()=>receipt(o,ids),IS_APP?350:50);});const rb=rf&&rf.querySelector('.btn.pri');if(rb)rb.textContent='Crear recibo';}
+async function receipt(o,ids){const cv=await receiptCanvas(o,ids),url=cv.toDataURL('image/png'),one=ids&&ids.length===1?o.items.find(i=>i.id===ids[0]):null,fn='V3D-recibo-'+(o.client+(one?'-'+one.name:'')).replace(/[^\wáéíóúñü-]+/gi,'_')+'-'+today()+'.png';
+infoSheet('Recibo de '+o.client,`<img src="${url}" alt="Recibo" style="width:100%;border-radius:12px;border:1px solid var(--line);display:block;margin-bottom:12px"><div class="oa"><button class="btn pri" data-a="rcsave" data-o="${o.id}">${IS_APP?'Guardar en la galería':'Descargar'}</button>${navigator.canShare&&!IS_APP?`<button class="btn wa" data-a="rcshare" data-o="${o.id}">Compartir</button>`:''}</div><p class="legend" style="margin:10px 0 0">${IS_APP?'Se guarda en Imágenes › V3D. Desde WhatsApp, adjunta la imagen al chat del cliente.':'Mándala al cliente por WhatsApp como una foto.'}</p>`,'rc');rcLast={o:o.id,url,fn,ids};}
 let rcLast=null;
-async function rcSave(o){if(!rcLast||rcLast.o!==o.id)await receipt(o);const b64=rcLast.url.split(',')[1];
+async function rcSave(o){if(!rcLast||rcLast.o!==o.id)return;const b64=rcLast.url.split(',')[1];
 if(NAT&&NAT.saveImage){let r='';try{r=NAT.saveImage(rcLast.fn,b64);}catch(e){r=String(e);}toast(r==='ok'?'Guardado en Imágenes › V3D':r==='old'?'Este Android no deja guardar imágenes desde la app':'No se pudo guardar ('+r+')');return;}
 const a=document.createElement('a');a.href=rcLast.url;a.download=rcLast.fn;document.body.appendChild(a);a.click();a.remove();toast('Descargado: '+rcLast.fn);}
-async function rcShare(o){if(!rcLast||rcLast.o!==o.id)await receipt(o);try{const bl=await (await fetch(rcLast.url)).blob(),f=new File([bl],rcLast.fn,{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f],title:'Recibo V3D'});else rcSave(o);}catch(e){if(e&&e.name!=='AbortError')rcSave(o);}}
+async function rcShare(o){if(!rcLast||rcLast.o!==o.id)return;try{const bl=await (await fetch(rcLast.url)).blob(),f=new File([bl],rcLast.fn,{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f],title:'Recibo V3D'});else rcSave(o);}catch(e){if(e&&e.name!=='AbortError')rcSave(o);}}
 function vPedidos(){const qq=q.trim().toLowerCase();const list=S.orders.filter(o=>FILT[filt][1](o)&&(!qq||o.client.toLowerCase().includes(qq)||o.items.some(i=>i.name.toLowerCase().includes(qq)))).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
 let out=vAvisos()+`<input class="search" placeholder="Buscar cliente o producto…" value="${h(q)}" data-a="q"><div class="chips">${Object.entries(FILT).filter(([k,[l,f]])=>k!=='archivo'||filt==='archivo'||S.orders.some(f)).map(([k,[l,f]])=>`<button class="${filt===k?'on':''}" data-a="filt" data-v="${k}">${l}<b>${S.orders.filter(f).length}</b></button>`).join('')}</div><p class="legend">Toca el estado para cambiarlo: Por hacer → Hecho → Entregado → Cobrado</p>`;
 if(!list.length)return out+'<div class="empty">No hay pedidos</div>';
@@ -467,7 +471,7 @@ else{html=`<p class="legend" style="margin:-6px 0 12px">Pedido de ${h(o.client)}
 <div class="opts"><div class="opt"><div class="on">Precio</div><div class="op">${eur(pv)}</div></div><div class="opt"><div class="on">Coste</div><div class="op">${+i.cost?eur(ic):'—'}</div></div><div class="opt rec"><div class="on">Beneficio</div><div class="op" style="color:var(--blue)">${eur(pv-ic)}</div></div></div>
 <div class="empty" style="padding:14px 6px">Este artículo no tiene desglose de costes. Calcúlalo con los gramos y el tiempo del laminador.</div>`;}
 html+=filLine(i);
-html+=`<div class="oa"><button class="btn pri" data-a="icalc" data-o="${o.id}" data-i="${i.id}">${i.q&&!i.q.fo?'Editar cálculo':'Calcular coste'}</button><button class="btn" data-a="ifil" data-o="${o.id}" data-i="${i.id}">Filamento usado</button></div>`;
+html+=`<div class="oa"><button class="btn pri" data-a="icalc" data-o="${o.id}" data-i="${i.id}">${i.q&&!i.q.fo?'Editar cálculo':'Calcular coste'}</button><button class="btn" data-a="ifil" data-o="${o.id}" data-i="${i.id}">Filamento usado</button>${i.ex?'':`<button class="btn" data-a="rcpt1" data-o="${o.id}" data-i="${i.id}">Recibo</button>`}</div>`;
 infoSheet(i.name,html,'item');}
 function infoSheet(title,html,key){const old=key&&document.querySelector('.ov[data-k='+key+']');if(old){old.querySelector('.sheet').innerHTML=`<h2>${h(title)}</h2>${html}<div class="sacts"><button type="button" class="btn" data-x="no">Cerrar</button></div>`;return;}
 const ov=document.createElement('div');ov.className='ov';if(key)ov.dataset.k=key;
@@ -634,7 +638,8 @@ else if(a==='xped')exportCsv('pedidos',csvPedidos());
 else if(a==='xgas')exportCsv('gastos',csvGastos());
 else if(a==='xpre')exportCsv('presupuestos',csvPres());
 else if(a==='chm'){chSel=b.dataset.v;render();}
-else if(a==='rcpt')receipt(o);
+else if(a==='rcpt')receiptPick(o);
+else if(a==='rcpt1'){document.querySelectorAll('.ov[data-k=item]').forEach(x=>x.remove());receipt(o,[i.id]);}
 else if(a==='rcsave')rcSave(o);
 else if(a==='rcshare')rcShare(o);
 else if(a==='paidh'){const u=snap();o.items.forEach(x=>{if((x.status==='hecho'||x.status==='entregado')&&!x.ex)x.status='cobrado';});save();toast('Cobrado: '+o.client,u);}
