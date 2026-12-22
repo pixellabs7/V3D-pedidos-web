@@ -157,7 +157,7 @@ function openUrl(u){const a=document.createElement('a');a.href=u;if(!IS_APP){a.t
 function waSend(o,kind){const x=kind==='chase'?overdue().find(y=>y.o===o):null;if(kind==='chase'&&!x)return;const its=x?x.its:rdyIts(o);if(!its.length)return;const text=x?chaseText(x):readyText(o,kind==='pick'),td=dayStr();
 const after=()=>{if(x)o.rc=td;else its.forEach(i=>i.av=td);save();};
 const c=cliGet(o.client),ph=c?phoneWa(c.phone):'';
-if(NAT&&NAT.shareWa&&kind!=='pick'){receiptCanvas(o,its.map(i=>i.id)).then(cv=>{let r='';try{r=NAT.shareWa(ph,text,'V3D-recibo-'+o.client.replace(/[^\wáéíóúñü-]+/gi,'_')+'-'+today()+'.png',cv.toDataURL('image/png').split(',')[1]);}catch(e){r=String(e);}
+if(NAT&&NAT.shareWa&&kind!=='pick'){receiptCanvas(o,its.map(i=>i.id)).then(cv=>{let r='';try{r=NAT.shareWa(ph,text,'V3D-recibo-'+rcName(o).replace(/[^\wáéíóúñü-]+/gi,'_')+'-'+today()+'.png',cv.toDataURL('image/png').split(',')[1]);}catch(e){r=String(e);}
 if(r!=='ok'&&r!=='chooser'){if(r!=='old')toast('Sin imagen ('+r+'): va solo el texto');openUrl(waUrl(o.client,text));}after();}).catch(()=>{openUrl(waUrl(o.client,text));after();});return;}
 openUrl(waUrl(o.client,text));after();}
 function rdyToast(o,m,u,hecho){if(hecho&&isRdy(o)&&rdyIts(o).some(x=>!x.av))toast(m+' · pedido listo',u,{t:'Avisar',f:()=>waSend(o,'ready')});else toast(m,u);}
@@ -258,25 +258,30 @@ return `<div class="card pad"><h3>Ventas y beneficio por mes</h3><div class="lgd
 <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Ventas y beneficio de los últimos ${ks.length} meses">${g}</svg><p class="legend" style="margin:4px 0 0">Toca un mes para ver sus cifras. El detalle está en la tabla de abajo.</p></div>`;}
 // ---- Recibo en imagen ----
 function rcCalc(o,its){const tot=its.reduce((a,i)=>a+lt(i),0),cob=its.filter(i=>i.status==='cobrado').reduce((a,i)=>a+lt(i),0),openSel=tot-cob,op=oOpen(o),share=op>0?Math.min(oPays(o),op)*openSel/op:0;return{tot,cob,share:r2(share),pend:r2(Math.max(0,openSel-share))};}
-function receiptCanvas(o,ids){const W=1080,P=72,its=o.items.filter(i=>!i.ex&&(!ids||ids.includes(i.id))),cli=cliGet(o.client)||{},rc=rcCalc(o,its);
+// name shown on the receipt: the client's own one unless another was typed for receipts (kept in the client card as rn)
+const rcName=o=>((cliGet(o.client)||{}).rn||'').trim()||o.client;
+function rcNameForm(o){const ids=rcLast&&rcLast.o===o.id?rcLast.ids:null;
+sheet('Nombre en el recibo',`<p class="legend" style="margin:-4px 0 12px">Solo cambia cómo sale en sus recibos. En la app el cliente sigue siendo ${h(o.client)}. Si lo dejas vacío, vuelve a salir ese nombre.</p>`+fld('n','Nombre del cliente',rcName(o),'text','autocomplete="off" maxlength="60"'),
+d=>{const n=d.n.trim();let c=cliGet(o.client);if(n&&n!==o.client){if(!c){if(!Array.isArray(S.clients))S.clients=[];c={id:uid(),name:o.client,phone:'',ig:'',notes:''};S.clients.push(c);}c.rn=n;}else if(c)delete c.rn;save();receipt(o,ids);});}
+function receiptCanvas(o,ids){const W=1080,P=72,its=o.items.filter(i=>!i.ex&&(!ids||ids.includes(i.id))),rc=rcCalc(o,its);
 const cv=document.createElement('canvas'),x=cv.getContext('2d');const lines=its.length;const Hh=560+lines*96+(rc.share?96:0)+(rc.pend?96:0)+200;cv.width=W;cv.height=Hh;
 x.fillStyle='#ffffff';x.fillRect(0,0,W,Hh);x.fillStyle='#e8631c';x.fillRect(0,0,W,16);
 const F=(sz,w)=>`${w||400} ${sz}px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif`;
 return new Promise(res=>{const img=new Image();img.onload=img.onerror=()=>{try{if(img.naturalWidth){const lw=340,lh=lw*img.naturalHeight/img.naturalWidth;x.drawImage(img,P,64,lw,lh);}}catch(e){}
 x.fillStyle='#6e6e73';x.font=F(30);x.textAlign='right';x.fillText('IMPRESIONES 3D',W-P,110);x.fillText(new Date().toLocaleDateString('es-ES'),W-P,156);
-let y=280;x.textAlign='left';x.fillStyle='#1d1d1f';x.font=F(52,700);x.fillText('Recibo · '+o.client,P,y);y+=54;x.font=F(30);x.fillStyle='#6e6e73';x.fillText(its.length+' artículo'+(its.length!==1?'s':'')+' · pedido del '+(o.date?fdate(o.date)+'/'+o.date.slice(0,4):''),P,y);
+let y=280;x.textAlign='left';x.fillStyle='#1d1d1f';{const t='Recibo · '+rcName(o);let z=52;x.font=F(z,700);while(z>26&&x.measureText(t).width>W-2*P)x.font=F(--z,700);x.fillText(t,P,y,W-2*P);}y+=54;x.font=F(30);x.fillStyle='#6e6e73';x.fillText(its.length+' artículo'+(its.length!==1?'s':'')+' · pedido del '+(o.date?fdate(o.date)+'/'+o.date.slice(0,4):''),P,y);
 y+=56;x.fillStyle='#e6e4df';x.fillRect(P,y,W-2*P,3);y+=70;
 its.forEach(i=>{x.textAlign='left';x.fillStyle='#1d1d1f';x.font=F(36,600);let n=(i.qty>1?i.qty+' × ':'')+i.name;while(x.measureText(n).width>W-2*P-260&&n.length>4)n=n.slice(0,-2);if(n!==(i.qty>1?i.qty+' × ':'')+i.name)n+='…';x.fillText(n,P,y);
 x.textAlign='right';x.fillText(eur(lt(i)),W-P,y);x.font=F(26);x.fillStyle=i.status==='cobrado'?'#1f8a4c':'#6e6e73';x.fillText(i.status==='cobrado'?'Pagado':i.qty>1?eur(i.price)+' / ud':'',W-P,y+38);y+=96;});
 x.fillStyle='#e6e4df';x.fillRect(P,y-40,W-2*P,3);y+=30;
 const row=(l,v,c,b)=>{x.textAlign='left';x.fillStyle=c||'#1d1d1f';x.font=F(b?48:34,b?800:500);x.fillText(l,P,y);x.textAlign='right';x.fillText(v,W-P,y);y+=96;};
 row('Total',eur(rc.tot),'#1d1d1f',1);if(rc.share)row('Pagado a cuenta',eur(rc.share),'#1f8a4c');row(rc.pend?'Pendiente':'Todo pagado',rc.pend?eur(rc.pend):'✓',rc.pend?'#b7791f':'#1f8a4c',!!rc.pend);
-y+=10;x.textAlign='center';x.fillStyle='#6e6e73';x.font=F(28);x.fillText('¡Gracias por tu pedido!'+(cli.ig?'  ·  @'+cli.ig:''),W/2,y);const out=document.createElement('canvas');out.width=W;out.height=Math.min(Hh,Math.ceil(y+70));out.getContext('2d').drawImage(cv,0,0);res(out);};img.src=LOGO;});}
+y+=10;x.textAlign='center';x.fillStyle='#6e6e73';x.font=F(28);x.fillText('¡Gracias por tu pedido!',W/2,y);const out=document.createElement('canvas');out.width=W;out.height=Math.min(Hh,Math.ceil(y+70));out.getContext('2d').drawImage(cv,0,0);res(out);};img.src=LOGO;});}
 function receiptPick(o){const its=o.items.filter(i=>!i.ex);if(its.length<=1){receipt(o,its.map(i=>i.id));return;}
 const rf=sheet('¿Qué va en el recibo?',`<p class="legend" style="margin:-4px 0 10px">Marca los artículos que quieres en este recibo.</p>`+its.map(i=>`<label class="chk"><input type="checkbox" name="it_${i.id}" ${i.status!=='cobrado'?'checked':''}> <span>${i.qty>1?i.qty+' × ':''}${h(i.name)} · ${eur(lt(i))}<br><small style="color:var(--mut)">${fdate(i.d||o.date)} · ${ST[i.status]}</small></span></label>`).join(''),
 d=>{const ids=Object.keys(d).filter(k=>k.startsWith('it_')).map(k=>k.slice(3));if(!ids.length){toast('Marca al menos un artículo');return false;}setTimeout(()=>receipt(o,ids),IS_APP?350:50);});const rb=rf&&rf.querySelector('.btn.pri');if(rb)rb.textContent='Crear recibo';}
-async function receipt(o,ids){const cv=await receiptCanvas(o,ids),url=cv.toDataURL('image/png'),one=ids&&ids.length===1?o.items.find(i=>i.id===ids[0]):null,fn='V3D-recibo-'+(o.client+(one?'-'+one.name:'')).replace(/[^\wáéíóúñü-]+/gi,'_')+'-'+today()+'.png';
-infoSheet('Recibo de '+o.client,`<img src="${url}" alt="Recibo" style="width:100%;border-radius:12px;border:1px solid var(--line);display:block;margin-bottom:12px"><div class="oa"><button class="btn pri" data-a="rcsave" data-o="${o.id}">${IS_APP?'Guardar en la galería':'Descargar'}</button>${navigator.canShare&&!IS_APP?`<button class="btn wa" data-a="rcshare" data-o="${o.id}">Compartir</button>`:''}</div><p class="legend" style="margin:10px 0 0">${IS_APP?'Se guarda en Imágenes › V3D. Desde WhatsApp, adjunta la imagen al chat del cliente.':'Mándala al cliente por WhatsApp como una foto.'}</p>`,'rc');rcLast={o:o.id,url,fn,ids};}
+async function receipt(o,ids){const cv=await receiptCanvas(o,ids),url=cv.toDataURL('image/png'),one=ids&&ids.length===1?o.items.find(i=>i.id===ids[0]):null,fn='V3D-recibo-'+(rcName(o)+(one?'-'+one.name:'')).replace(/[^\wáéíóúñü-]+/gi,'_')+'-'+today()+'.png';
+infoSheet('Recibo de '+o.client,`<img src="${url}" alt="Recibo" style="width:100%;border-radius:12px;border:1px solid var(--line);display:block;margin-bottom:12px"><div class="oa"><button class="btn pri" data-a="rcsave" data-o="${o.id}">${IS_APP?'Guardar en la galería':'Descargar'}</button>${navigator.canShare&&!IS_APP?`<button class="btn wa" data-a="rcshare" data-o="${o.id}">Compartir</button>`:''}<button class="btn" data-a="rcname" data-o="${o.id}">Cambiar nombre</button></div><p class="legend" style="margin:10px 0 0">${IS_APP?'Se guarda en Imágenes › V3D. Desde WhatsApp, adjunta la imagen al chat del cliente.':'Mándala al cliente por WhatsApp como una foto.'}</p>`,'rc');rcLast={o:o.id,url,fn,ids};}
 let rcLast=null;
 async function rcSave(o){if(!rcLast||rcLast.o!==o.id)return;const b64=rcLast.url.split(',')[1];
 if(NAT&&NAT.saveImage){let r='';try{r=NAT.saveImage(rcLast.fn,b64);}catch(e){r=String(e);}toast(r==='ok'?'Guardado en Imágenes › V3D':r==='old'?'Este Android no deja guardar imágenes desde la app':'No se pudo guardar ('+r+')');return;}
@@ -639,7 +644,7 @@ function fixIdx(){Q.printer=Math.min(+Q.printer||0,S.cfg.printers.length-1);Q.fi
 const find=(oid,iid)=>{const o=S.orders.find(x=>x.id===oid);return[o,o&&iid?o.items.find(x=>x.id===iid):null];};
 function sheet(title,fields,onSave,onDel){const ov=document.createElement('div');ov.className='ov';
 ov.innerHTML=`<form class="sheet"><h2>${h(title)}</h2>${fields}<div class="sacts">${onDel?'<button type="button" class="btn danger" data-x="del">Borrar</button>':''}<button type="button" class="btn" data-x="no">Cancelar</button><button class="btn pri">Guardar</button></div></form>`;
-document.body.appendChild(ov);if(IS_APP&&location.hash!=='#m')location.hash='m';const close=()=>{ov.remove();if(IS_APP&&location.hash==='#m'&&!document.querySelector('.ov'))history.back();};const f=ov.querySelector('form');const fi=f.querySelector('input');if(fi)setTimeout(()=>fi.focus(),50);
+document.body.appendChild(ov);if(IS_APP&&location.hash!=='#m')location.hash='m';const close=()=>{ov.remove();if(IS_APP&&location.hash==='#m'&&!document.querySelector('.ov'))history.back();};const f=ov.querySelector('form');const fi=f.querySelector('input');if(fi)setTimeout(()=>{if(!f.contains(document.activeElement))fi.focus();},50);
 ov.addEventListener('click',e=>{const x=e.target.dataset.x;if(e.target===ov||x==='no')close();if(x==='del'){if(e.target.dataset.sure){onDel();close();}else{e.target.dataset.sure=1;e.target.textContent='¿Seguro?';}}});
 f.addEventListener('submit',e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));if(onSave(d)!==false)close();});
 return f;}
@@ -855,6 +860,7 @@ else if(a==='rcpt')receiptPick(o);
 else if(a==='rcpt1'){document.querySelectorAll('.ov[data-k=item]').forEach(x=>x.remove());receipt(o,[i.id]);}
 else if(a==='rcsave')rcSave(o);
 else if(a==='rcshare')rcShare(o);
+else if(a==='rcname')rcNameForm(o);
 else if(a==='remperm'){try{NAT.askNotif();}catch(e){}}
 else if(a==='remprev'){const tx=remText();infoSheet('Aviso de hoy',`<div class="card pad" style="white-space:pre-line;line-height:1.6">${h(tx||'Hoy no hay nada pendiente: el aviso no saldrá.')}</div><p class="legend">Así te llegará a las ${h(REM.t)}. Si no hay nada pendiente, ese día no sale ningún aviso.</p>`,'rem');}
 else if(a==='paidh'){const u=snap();o.items.forEach(x=>{if((x.status==='hecho'||x.status==='entregado')&&!x.ex)x.status='cobrado';});save();toast('Cobrado: '+o.client,u);}
